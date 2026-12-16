@@ -1,15 +1,16 @@
 // ==UserScript==
-// @name         X/Twitter - Full Posts and Real Links
-// @name:en      X/Twitter - Full Posts and Real Links
+// @name         X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
+// @name:en      X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.5
-// @lastUpdate   2026-12-08T16:10:32+01:00
-// @description  X cuts posts, hides replies and wraps links. Five menu switches, no requests, no data collection.
-// @description  1. Auto Expand tweets: X renders full text on scroll, translations preserved.
-// @description  2. Auto Show replies: hidden replies open in the conversation.
-// @description  3. Display full Links: real destinations and labels in posts, cards, bios.
-// @description  4. Block Metrics: client_event and ad events stopped. GraphQL untouched.
-// @description  5. Hide AD tweets: promoted posts hidden in feeds, never on a post page.
+// @version      1.0.6
+// @lastUpdate   2026-12-16T20:36:13+01:00
+// @description  X cuts posts, hides replies and wraps links. A menu switch for each fix, no requests, no data collection.
+// @description  1. Show full posts: X renders full text on scroll, translations preserved.
+// @description  2. Show all replies: hidden replies and probable spam open in the conversation.
+// @description  3. Display real links: real destinations and labels in posts, cards, bios.
+// @description  4. Hide promoted tweets: promoted posts hidden in feeds and conversations; the opened post stays.
+// @description  5. Block Metrics: Stops the tracking about your views, impressions and engagement.
+// @description  Debug mode: logs the play-by-play in the F12 browser Console.
 // @description  Credits: "X.com Heavy JS Optimizer+" 1.3.9 (Oppai1442), "X/Twitter Clean-up & Wide Layout Display" 14.8 (Hzbrrbmin). MIT.
 // @author       kasscrout
 // @match        https://x.com/*
@@ -21,7 +22,7 @@
 // ==/UserScript==
 
 // Source code, issues and releases:
-// https://github.com/kasscrout/x-twitter-full-posts
+// https://github.com/kasscrout/x-twitter-display-full-posts-replies-links
 
 // ---------------------------------------------------------------------------
 // Third-party notices
@@ -116,24 +117,88 @@
                     // unpainted bands (artifact reported in 2026-12). The few blurred X
                     // buttons do not justify that cost.
                     'video { transform: none !important; background-color: black !important; }',
-                    // Hide promoted tweets in timelines, but never on a status page:
-                    // a direct /status/ URL must stay readable.
+                    // Hide promoted posts in every timeline, including /status/ pages:
+                    // ads between replies are ads too. The only post that must stay
+                    // readable is the one the reader opened directly; syncAds()
+                    // marks it __xnopt-primary below.
                     // The marker must be the ad's impression pixels, not
                     // data-testid="placementTracking": playing a video inline makes X
                     // wrap the player in its own placementTracking node, and hiding on
                     // that selector made the video disappear on click (2026-12-06).
-                    '.xnopt-no-ads [data-testid="cellInnerDiv"]:has([data-testid="top-impression-pixel"]) { display: none !important; }'
+                    '.xnopt-no-ads [data-testid="cellInnerDiv"]:not(.__xnopt-primary):has([data-testid="top-impression-pixel"]) { display: none !important; }',
+                    // X removes and re-adds the impression-pixel nodes on each
+                    // re-render. The :has() rule alone then lets the ad flash
+                    // back into view. A cell once seen as an ad keeps its mark.
+                    '.xnopt-no-ads [data-testid="cellInnerDiv"].__xnopt-ad { display: none !important; }'
                 ].join('\n');
                 (document.head || document.documentElement).appendChild(st);
-                // X is a SPA: keep the ad-hiding class in sync with the route.
+                // X is a SPA: the ad-hiding class applies to every route. On a
+                // status page, exempt the post the reader opened directly so the
+                // page stays readable even when that post itself is promoted.
+                // Only a real change of status id clears that exemption: X drops
+                // the permalink link on ordinary re-renders, and clearing on every
+                // tick made the marker flicker between 1 and 0.
+                let lastStatusId = '';
                 const syncAds = function () {
                     try {
-                        const onStatus = /^\/[^\/]+\/status\//.test(location.pathname);
-                        document.documentElement.classList.toggle('xnopt-no-ads', !onStatus);
+                        document.documentElement.classList.add('xnopt-no-ads');
+                        const m = /^\/[^/]+\/status\/(\d+)/.exec(location.pathname);
+                        const id = m ? m[1] : '';
+                        if (id !== lastStatusId) {
+                            const old = document.querySelectorAll('[data-testid="cellInnerDiv"].__xnopt-primary');
+                            for (let i = 0; i < old.length; i++) old[i].classList.remove('__xnopt-primary');
+                            lastStatusId = id;
+                        }
+                        if (!id) return;
+                        if (document.querySelector('[data-testid="cellInnerDiv"].__xnopt-primary')) return;
+                        // The permalink of the opened post carries a <time> element;
+                        // a quoted or promoted cell linking to it does not.
+                        const self = '/status/' + id;
+                        const links = document.querySelectorAll('a[href*="' + self + '"]');
+                        for (let i = 0; i < links.length; i++) {
+                            const art = links[i].closest ? links[i].closest('article') : null;
+                            if (!art || !art.querySelector('time')) continue;
+                            const cell = art.closest('[data-testid="cellInnerDiv"]');
+                            if (cell) cell.classList.add('__xnopt-primary');
+                            break;
+                        }
                     } catch (e) { error(e); }
                 };
+                // Mark a cell as soon as it shows an ad pixel, then keep the mark
+                // for a short grace period after the pixel disappears. X swaps the
+                // pixel nodes out on every re-render; without the mark the cell
+                // alternates between hidden and visible while scrolling.
+                const AD_TTL = 6000;
+                const scanAds = function () {
+                    try {
+                        const cells = document.querySelectorAll('[data-testid="cellInnerDiv"]');
+                        const now = Date.now();
+                        for (let i = 0; i < cells.length; i++) {
+                            const cell = cells[i];
+                            if (cell.querySelector('[data-testid="top-impression-pixel"]')) {
+                                if (!cell.classList.contains('__xnopt-primary')) {
+                                    cell.__xnoptAdSeen = now;
+                                    cell.classList.add('__xnopt-ad');
+                                }
+                            } else if (cell.classList.contains('__xnopt-ad') && now - (cell.__xnoptAdSeen || 0) > AD_TTL) {
+                                cell.classList.remove('__xnopt-ad');
+                                cell.__xnoptAdSeen = 0;
+                            }
+                        }
+                    } catch (e) { error(e); }
+                };
+                let adTimer = null;
+                const scheduleAds = function () {
+                    if (adTimer) return;
+                    adTimer = setTimeout(function () { adTimer = null; scanAds(); }, 150);
+                };
+                scanAds();
                 syncAds();
                 setInterval(syncAds, 1000);
+                setInterval(scanAds, 1000);
+                try {
+                    new MutationObserver(scheduleAds).observe(document.documentElement, { childList: true, subtree: true });
+                } catch (e) { error(e); }
             } catch (e) { error(e); }
         }
 
@@ -284,8 +349,8 @@
         //==================================================================
         // REPLY EXPANSION
         // In a conversation X hides lower-ranked replies behind "Show replies"
-        // buttons. Clicking one makes X render the replies itself, with no
-        // request and no DOM rewriting by this script.
+        // or "Show probable spam" buttons. Clicking one makes X render the
+        // replies itself, with no request and no DOM rewriting by this script.
         // Only real <button> elements are clicked: the same wording in the
         // timeline is a link to the conversation and must be left alone.
         //==================================================================
@@ -293,6 +358,30 @@
             const REPLIES = on('__xnopt_replies');
             if (REPLIES) {
                 const LABEL = /^(?:show\s+(?:all\s+|more\s+|probable\s+)?(?:replies|reply)|voir\s+(?:les?\s+|plus\s+de\s+)?r[ée]ponses(?:\s+probables?)?|afficher\s+(?:plus\s+de\s+|les\s+)?r[ée]ponses)$/i;
+                // Language-independent test. X renders "Show replies", "Show more
+                // replies" and "Show probable spam" from timelineCursor entries of
+                // cursorType ShowMoreThreads / ShowMoreThreadsPrompt. The label is
+                // translated by X, the cursor type is a server enum that is not.
+                const isExpandCursor = function (btn) {
+                    try {
+                        const keys = Object.keys(btn);
+                        let fiber = null;
+                        for (let i = 0; i < keys.length; i++) {
+                            if (keys[i].indexOf('__reactFiber') === 0) { fiber = btn[keys[i]]; break; }
+                        }
+                        for (let d = 0; fiber && d < 40; d++) {
+                            const props = fiber.memoizedProps;
+                            const entry = props && props.entry;
+                            if (entry && entry.type) {
+                                const c = entry.content;
+                                return entry.type === 'timelineCursor' && !!c &&
+                                    (c.cursorType === 'ShowMoreThreads' || c.cursorType === 'ShowMoreThreadsPrompt');
+                            }
+                            fiber = fiber.return;
+                        }
+                    } catch (e) { /* no fiber on this node */ }
+                    return false;
+                };
                 const clicked = new WeakSet();
                 const MAX = 40;      // click cap per SPA page
                 const GAP = 700;     // ms between two clicks
@@ -307,11 +396,11 @@
                     for (let i = 0; i < btns.length; i++) {
                         const btn = btns[i];
                         if (clicked.has(btn)) continue;
-                        const label = (btn.innerText || btn.textContent || '').trim();
-                        if (!LABEL.test(label)) continue;
                         // The feed uses an <a> with the same wording to open the
                         // conversation; clicking it would navigate away.
                         if (btn.closest('a') || btn.closest('aside')) continue;
+                        const label = (btn.innerText || btn.textContent || '').trim();
+                        if (!LABEL.test(label) && !isExpandCursor(btn)) continue;
                         clicked.add(btn);
                         try { btn.click(); } catch (e) { error(e); }
                         count++;
@@ -375,6 +464,13 @@
                 // with a 319 KB "JavaScript n'est pas disponible." placeholder, so
                 // the former server-rendered-page fallback could never resolve a link.
                 const urlCache = new Map();     // absolute t.co url -> destination
+                // X sometimes appends a tracking query to the t.co href
+                // (?twclid=...), while the React pair keeps the bare short URL.
+                const bare = function (href) {
+                    if (!href) return href;
+                    const i = href.indexOf('?');
+                    return i > 0 ? href.slice(0, i) : href;
+                };
 
                 const collectPairs = function (obj, depth, seen) {
                     if (!obj || typeof obj !== 'object' || depth > 12 || seen.has(obj)) return;
@@ -496,6 +592,24 @@
                     const profile = host.getAttribute && host.getAttribute('data-testid') === 'UserProfileHeader_Items';
                     const label = url.replace(/^https?:\/\/(?:www\.)?/i, '');
                     if (!label) return;
+                    // X renders the scheme in a visually hidden span and appends its
+                    // truncation ellipsis in the span right after the anchor. Both
+                    // survive an href fix: the ellipsis makes a complete URL look cut
+                    // ("github.com/foo/bar…") and the hidden scheme doubles the text
+                    // in innerText. Strip only that leading ellipsis, keeping the rest
+                    // of the sibling (it also carries the next list item number).
+                    const schemeSpan = a.querySelector(':scope > span[aria-hidden="true"]');
+                    if (schemeSpan && /^https?:\/\/$/i.test((schemeSpan.textContent || '').trim())) {
+                        schemeSpan.remove();
+                    }
+                    const after = a.nextElementSibling;
+                    if (after && after.firstChild && after.firstChild.nodeType === 3) {
+                        const tail = after.firstChild.nodeValue;
+                        if (/^\u2026/.test(tail)) {
+                            after.firstChild.nodeValue = tail.replace(/^\u2026/, '');
+                            if (DEBUG) console.log('[xnopt] stale ellipsis removed: ' + url);
+                        }
+                    }
                     const shown = (a.innerText || '').replace(/\s+/g, '');
                     if (shown === label) return;
                     // Only widen a label that was actually shortened. Profile labels
@@ -582,11 +696,19 @@
                 };
 
                 const fix = function (a, url) {
-                    if (!url || a.__xnoptUrl === url) return false;
+                    if (!url) return false;
                     const old = a.getAttribute('href') || '';
-                    if (/^https?:\/\/t\.co\//i.test(old)) urlCache.set(old, url);
+                    // X re-renders a tweet after an expansion and restores the t.co href
+                    // on the SAME DOM node: __xnoptUrl survives that. Compare the live
+                    // href instead of trusting the marker, otherwise the restored t.co
+                    // is never replaced again.
+                    if (a.__xnoptUrl === url && old === url) return false;
+                    if (/^https?:\/\/t\.co\//i.test(old)) {
+                        urlCache.set(old, url);
+                        urlCache.set(bare(old), url);
+                    }
                     a.__xnoptUrl = url;
-                    a.setAttribute('href', url);
+                    if (old !== url) a.setAttribute('href', url);
                     const curTitle = a.getAttribute('title') || '';
                     if (!curTitle || /^https?:\/\/t\.co\//i.test(curTitle)) a.setAttribute('title', url);
                     showFull(a, url);
@@ -601,11 +723,11 @@
                     const t = dest(a);
                     if (t) return t;
                     const href = a.getAttribute('href');
-                    let known = urlCache.get(href);
+                    let known = urlCache.get(href) || urlCache.get(bare(href));
                     if (known) return known;
                     const art = a.closest ? a.closest('article') : null;
                     if (art) harvestArticle(art); else harvestPage(href);
-                    known = urlCache.get(href);
+                    known = urlCache.get(href) || urlCache.get(bare(href));
                     if (known) return known;
                     if (DEBUG && !a.__xnoptMiss) { a.__xnoptMiss = true; console.log('[xnopt] unresolved link ' + href); }
                     return null;
@@ -615,7 +737,12 @@
                     const list = (root || document).querySelectorAll(SEL);
                     for (let i = 0; i < list.length; i++) {
                         const a = list[i];
-                        if (a.__xnoptUrl) { showFull(a, a.__xnoptUrl); continue; }
+                        if (a.__xnoptUrl) {
+                            // React may have put the t.co href back on this node.
+                            if (a.getAttribute('href') !== a.__xnoptUrl) fix(a, a.__xnoptUrl);
+                            else showFull(a, a.__xnoptUrl);
+                            continue;
+                        }
                         const t = resolve(a);
                         if (t) fix(a, t);
                     }
@@ -700,13 +827,13 @@ try {
             try { localStorage.setItem(k, on(k) ? '0' : '1'); } catch (e) { return; }
             location.reload();
         };
-        GM_registerMenuCommand('Auto Expand tweets: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
-        GM_registerMenuCommand('Auto Show replies: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
-        GM_registerMenuCommand('Display full Links: ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
+        GM_registerMenuCommand('Show full posts: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
+        GM_registerMenuCommand('Show all replies: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
+        GM_registerMenuCommand('Display real links: ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
+        GM_registerMenuCommand('Hide promoted tweets: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
         GM_registerMenuCommand('Block Metrics: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });
-        GM_registerMenuCommand('Hide AD tweets: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
 
-        GM_registerMenuCommand('Activate Debug logs: ' + (debugOn() ? 'ON' : 'OFF'), function () {
+        GM_registerMenuCommand('Debug mode: ' + (debugOn() ? 'ON' : 'OFF'), function () {
             try { localStorage.setItem('__xnopt_debug', debugOn() ? '0' : '1'); } catch (e) { return; }
             location.reload();
         });

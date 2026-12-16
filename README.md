@@ -1,27 +1,28 @@
-# X/Twitter - Full Posts and Real Links
+# X / Twitter - Automatically display full posts, all replies, complete links (no t.co redirects), and hide promoted tweets
 
-X cuts posts mid-sentence, buries replies, wraps links in t.co, slips ads into the feed and reports your scrolling to its metrics endpoints. Five feature switches take each one back. Everything runs inside the page you already have open.
+Automatically expands tweets and replies while blocking promoted messages for comfortable reading.
 
-## Demo
+## What it does
+
+- **Show full posts**: Auto "Show more" on the timeline: no more truncated tweets.
+- **Show all replies**: Auto "Show more replies" and "Show probable spam".
+- **Display real links**: No more redirects to t.co, real links are displayed in full.
+- **Hide promoted tweets**: Auto-hide "Ad" posts.
+- **Block Metrics**: Stops the tracking about your views, impressions and engagement.
+- **Debug mode**: Logs the play-by-play in the F12 browser Console.
+
+Each feature has its own Violentmonkey menu entry.
+
+No request from the script, no private API, no data collection.
 
 ![Before/after: a truncated t.co link replaced by its real destination](https://github.com/user-attachments/assets/2dc2648e-8dea-4bb9-bbcc-5fecf2dd0c8e)
 
 *Before: the label is truncated and the link goes through t.co. After: the real URL is shown.*
 
-## What it does
-
-- **Auto Expand tweets**: X renders the full text as you scroll. A translated post stays translated.
-- **Auto Show replies**: hidden replies open in the conversation. No page rewrite, no jump.
-- **Display full Links**: t.co becomes the real URL in post text, link cards and profile bios. Truncated labels get completed too.
-- **Block Metrics**: client_event, scribe, ad_event, impression and engagement calls stop. GraphQL is never touched.
-- **Hide AD tweets**: promoted posts disappear from timelines, never from a post page.
-
-Each feature has its own Violentmonkey menu entry. `Activate Debug logs` is there when you want the play-by-play. No request from the script, no private API, no data collection.
-
 ## Install
 
 - Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links).
-- Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `X-Twitter-Full-Posts-Real-Links.user.js`.
+- Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `x-twitter-display-full-posts-replies-links.user.js`.
 
 ## Compatibility
 
@@ -31,8 +32,8 @@ Tested with [Violentmonkey](https://violentmonkey.github.io/) 2.50 on Chromium b
 
 | File | Purpose |
 |---|---|
-| `X-Twitter-Full-Posts-Real-Links.user.js` | The script; source of truth |
-| `X-Twitter-Full-Posts-Real-Links.description.md` | Listing text for the Greasy Fork page |
+| `x-twitter-display-full-posts-replies-links.user.js` | The script; source of truth |
+| `x-twitter-display-full-posts-replies-links.description.md` | Listing text for the Greasy Fork page |
 | `LICENSE` | MIT license |
 | `THIRD-PARTY-NOTICES.md` | MIT notices for the adapted parts |
 | `docs/script-demo.jpg` | Source of the demo image (the README embeds GitHub's hosted copy) |
