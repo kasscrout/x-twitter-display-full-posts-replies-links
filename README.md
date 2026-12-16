@@ -21,7 +21,7 @@ No request from the script, no private API, no data collection.
 
 ## Install
 
-- Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links).
+- Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-auto-show-full-posts-all-replies-full-links-and-hide-promoted-tweets).
 - Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `x-twitter-display-full-posts-replies-links.user.js`.
 
 ## Compatibility
