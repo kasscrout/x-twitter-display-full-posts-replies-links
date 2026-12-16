@@ -1,6 +1,6 @@
 # X / Twitter - Automatically display full posts, all replies, complete links (no t.co redirects), and hide promoted tweets
 
-Automatically expands tweets and replies while blocking promoted messages for comfortable reading.
+**Automatically expands tweets and replies while blocking promoted messages for comfortable reading.**
 
 ## What it does
 

@@ -3,7 +3,7 @@
 - Script name: `X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets`
 - Local file: `x-twitter-display-full-posts-replies-links.user.js`
 
-Automatically expands tweets and replies while blocking promoted messages for comfortable reading.
+**Automatically expands tweets and replies while blocking promoted messages for comfortable reading.**
 
 ## What it does
 

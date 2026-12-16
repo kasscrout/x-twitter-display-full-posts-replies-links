@@ -2,9 +2,9 @@
 // @name         X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
 // @name:en      X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.6
-// @lastUpdate   2026-12-16T20:36:13+01:00
-// @description  X cuts posts, hides replies and wraps links. A menu switch for each fix, no requests, no data collection.
+// @version      1.0.7
+// @lastUpdate   2026-12-16T20:46:38+01:00
+// @description  Automatically expands tweets and replies while blocking promoted messages.
 // @description  1. Show full posts: X renders full text on scroll, translations preserved.
 // @description  2. Show all replies: hidden replies and probable spam open in the conversation.
 // @description  3. Display real links: real destinations and labels in posts, cards, bios.
