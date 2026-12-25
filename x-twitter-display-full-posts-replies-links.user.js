@@ -1,12 +1,12 @@
 // ==UserScript==
-// @name         X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
-// @name:en      X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets
+// @name         X / Twitter - Auto show full posts, more replies, full links, and hide promoted tweets
+// @name:en      X / Twitter - Auto show full posts, more replies, full links, and hide promoted tweets
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.7
+// @version      1.0.8
 // @lastUpdate   2026-12-16T20:46:38+01:00
 // @description  Automatically expands tweets and replies while blocking promoted messages.
 // @description  1. Show full posts: X renders full text on scroll, translations preserved.
-// @description  2. Show all replies: hidden replies and probable spam open in the conversation.
+// @description  2. Show more replies: hidden replies and probable spam open in the conversation.
 // @description  3. Display real links: real destinations and labels in posts, cards, bios.
 // @description  4. Hide promoted tweets: promoted posts hidden in feeds and conversations; the opened post stays.
 // @description  5. Block Metrics: Stops the tracking about your views, impressions and engagement.
@@ -578,6 +578,54 @@
                     if (urlCache.has(href)) st.done = true;
                 };
 
+                // Fallback source for links the React tree does not carry. A reply whose
+                // card is its only content keeps just {rest_id, card_data} in the client
+                // state (card_data.url is the t.co, no expanded_url anywhere), while the
+                // server-rendered payload of the same URL still holds the urls_entities
+                // pairs. Re-fetch the current page once per path and read those pairs.
+                // Triggered only when a t.co anchor is still unresolved after hydration.
+                const htmlState = new Map();     // path -> { t, tries }
+                let htmlTimer = 0;
+                const harvestHtml = function () {
+                    const key = location.pathname;
+                    const now = Date.now();
+                    const st = htmlState.get(key) || { t: 0, tries: 0 };
+                    if (st.tries >= 3 && now - st.t < 30000) return;
+                    if (now - st.t < 1500) return;
+                    st.t = now;
+                    st.tries++;
+                    htmlState.set(key, st);
+                    if (DEBUG) console.log('[xnopt] page payload fetch for missing links');
+                    fetch(location.origin + key, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+                        .then(function (r) { return r.ok ? r.text() : ''; })
+                        .then(function (html) {
+                            if (!html) return;
+                            // The payload is JSON escaped several times inside a script:
+                            // unescape repeatedly until stable, then pair the fields.
+                            let t = html;
+                            for (let i = 0; i < 6; i++) {
+                                const n = t.replace(/\\\\"/g, '"').replace(/\\"/g, '"').replace(/\\\\\//g, '/').replace(/\\\//g, '/');
+                                if (n === t) break;
+                                t = n;
+                            }
+                            const add = function (u, ex) {
+                                if (!urlCache.has(u) && /^https?:\/\//.test(ex) && !/^https?:\/\/t\.co\//.test(ex)) urlCache.set(u, ex);
+                            };
+                            const re1 = /"expanded_url":"(https?:\/\/[^"]+)"[^{}]{0,160}?"url":"(https?:\/\/t\.co\/[A-Za-z0-9]+)"/g;
+                            const re2 = /"url":"(https?:\/\/t\.co\/[A-Za-z0-9]+)"[^{}]{0,160}?"expanded_url":"(https?:\/\/[^"]+)"/g;
+                            let m;
+                            while ((m = re1.exec(t))) add(m[2], m[1]);
+                            while ((m = re2.exec(t))) add(m[1], m[2]);
+                            if (DEBUG) console.log('[xnopt] payload pairs: ' + urlCache.size);
+                            scan();
+                        })
+                        .catch(function () {});
+                };
+                const scheduleHtml = function () {
+                    if (htmlTimer) return;
+                    htmlTimer = setTimeout(function () { htmlTimer = 0; harvestHtml(); }, 1200);
+                };
+
                 // X truncates the visible label of a link written in the tweet text
                 // ("diegomarcos.com/vibecodevember..."). Since the real URL is known, the
                 // full label is displayed instead. Only the label changes; the href is
@@ -729,6 +777,9 @@
                     if (art) harvestArticle(art); else harvestPage(href);
                     known = urlCache.get(href) || urlCache.get(bare(href));
                     if (known) return known;
+                    // Still unknown: the pair may exist only in the server-rendered
+                    // payload; a debounced fetch of the page resolves it and rescans.
+                    if (document.readyState === 'complete') scheduleHtml();
                     if (DEBUG && !a.__xnoptMiss) { a.__xnoptMiss = true; console.log('[xnopt] unresolved link ' + href); }
                     return null;
                 };
@@ -828,7 +879,7 @@ try {
             location.reload();
         };
         GM_registerMenuCommand('Show full posts: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
-        GM_registerMenuCommand('Show all replies: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
+        GM_registerMenuCommand('Show more replies: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
         GM_registerMenuCommand('Display real links: ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
         GM_registerMenuCommand('Hide promoted tweets: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
         GM_registerMenuCommand('Block Metrics: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });

@@ -1,7 +1,7 @@
 ## What it does
 
 - **Show full posts**: Auto "Show more" on the timeline: no more truncated tweets.
-- **Show all replies**: Auto "Show more replies" and "Show probable spam".
+- **Show more replies**: Auto "Show more replies" and "Show probable spam".
 - **Display real links**: No more redirects to t.co, real links are displayed in full.
 - **Hide promoted tweets**: Auto-hide "Ad" posts.
 - **Block Metrics**: Stops the tracking about your views, impressions and engagement.

@@ -1,6 +1,6 @@
 # X / Twitter - Automatically display full posts, all replies, complete links (no t.co redirects), and hide promoted tweets
 
-- Script name: `X / Twitter - Auto show full posts, all replies, full links, and hide promoted tweets`
+- Script name: `X / Twitter - Auto show full posts, more replies, full links, and hide promoted tweets`
 - Local file: `x-twitter-display-full-posts-replies-links.user.js`
 
 **Automatically expands tweets and replies while blocking promoted messages for comfortable reading.**
@@ -8,7 +8,7 @@
 ## What it does
 
 - **Show full posts**: Auto "Show more" on the timeline: no more truncated tweets.
-- **Show all replies**: Auto "Show more replies" and "Show probable spam".
+- **Show more replies**: Auto "Show more replies" and "Show probable spam".
 - **Display real links**: No more redirects to t.co, real links are displayed in full.
 - **Hide promoted tweets**: Auto-hide "Ad" posts.
 - **Block Metrics**: Stops the tracking about your views, impressions and engagement.
