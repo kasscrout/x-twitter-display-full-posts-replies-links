@@ -11,7 +11,7 @@
 - **Show more replies**: Auto "Show more replies" and "Show probable spam".
 - **Display real links**: No more redirects to t.co, real links are displayed in full.
 - **Hide promoted tweets**: Promoted posts hidden in feeds and conversations.
-- **Block Metrics**: Blocks X's metric requests (client events, impressions, engagement) sent through fetch, XHR and sendBeacon.
+- **Block Metrics**: Blocks X's metric requests (views, impressions, engagement).
 - **Debug mode**: Shows the script in action in real time in the F12 browser console.
 
 Each feature has its own Violentmonkey menu entry.
