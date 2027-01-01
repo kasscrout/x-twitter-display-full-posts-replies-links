@@ -2,15 +2,15 @@
 // @name         X / Twitter - Auto show full posts, more replies, full links, and hide promoted tweets
 // @name:en      X / Twitter - Auto show full posts, more replies, full links, and hide promoted tweets
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.8
-// @lastUpdate   2026-12-26T17:23:44+01:00
+// @version      1.0.9
+// @lastUpdate   2027-01-01T22:32:59+01:00
 // @description  Automatically expands tweets and replies while blocking promoted messages.
 // @description  1. Show full posts: X renders full text on scroll, translations preserved.
 // @description  2. Show more replies: hidden replies and probable spam open in the conversation.
 // @description  3. Display real links: real destinations and labels in posts, cards, bios.
-// @description  4. Hide promoted tweets: promoted posts hidden in feeds and conversations; the opened post stays.
-// @description  5. Block Metrics: Stops the tracking about your views, impressions and engagement.
-// @description  Debug mode: logs the play-by-play in the F12 browser Console.
+// @description  4. Hide promoted tweets: Promoted posts hidden in feeds and conversations.
+// @description  5. Block Metrics: Blocks X's metric requests (client events, impressions, engagement) sent through fetch, XHR and sendBeacon.
+// @description  Debug mode: Shows the script in action in real time in the F12 browser console.
 // @description  Credits: "X.com Heavy JS Optimizer+" 1.3.9 (Oppai1442), "X/Twitter Clean-up & Wide Layout Display" 14.8 (Hzbrrbmin). MIT.
 // @author       kasscrout
 // @match        https://x.com/*
@@ -112,11 +112,12 @@
                 st.id = '__xnopt_css';
                 st.textContent = [
 
-                    // No global backdrop-filter neutralisation: a `*` selector forces a style
+                    // Promoted-post hiding is the only rule kept here. No global
+                    // backdrop-filter neutralisation: a `*` selector forces a style
                     // recalculation over the whole DOM on every X mutation and can leave
-                    // unpainted bands (artifact reported in 2026-12). The few blurred X
-                    // buttons do not justify that cost.
-                    'video { transform: none !important; background-color: black !important; }',
+                    // unpainted bands (artifact reported in 2026-12), which the few
+                    // blurred X buttons do not justify.
+                    //
                     // Hide promoted posts in every timeline, including /status/ pages:
                     // ads between replies are ads too. The only post that must stay
                     // readable is the one the reader opened directly; syncAds()
@@ -169,20 +170,45 @@
                 // pixel nodes out on every re-render; without the mark the cell
                 // alternates between hidden and visible while scrolling.
                 const AD_TTL = 6000;
+                // Content signature of a cell: status id of its permalink plus the
+                // presence of a <time> element. React reuses a cell node for another
+                // post, and the old ad mark would then hide a real post until the TTL.
+                const cellSig = function (cell) {
+                    const link = cell.querySelector('a[href*="/status/"]');
+                    const m = link ? /\/status\/(\d+)/.exec(link.getAttribute('href') || '') : null;
+                    return (m ? m[1] : '') + '|' + (cell.querySelector('time') ? '1' : '0');
+                };
                 const scanAds = function () {
                     try {
                         const cells = document.querySelectorAll('[data-testid="cellInnerDiv"]');
                         const now = Date.now();
                         for (let i = 0; i < cells.length; i++) {
                             const cell = cells[i];
-                            if (cell.querySelector('[data-testid="top-impression-pixel"]')) {
-                                if (!cell.classList.contains('__xnopt-primary')) {
+                            const primary = cell.classList.contains('__xnopt-primary');
+                            const pixel = cell.querySelector('[data-testid="top-impression-pixel"]');
+                            if (cell.classList.contains('__xnopt-ad')) {
+                                const sig = cellSig(cell);
+                                // Another post in the same cell, or the cell became the
+                                // opened post: drop the mark at once. A pixel that only
+                                // blinks keeps the same signature and keeps the mark.
+                                if (primary || cell.__xnoptAdSig !== sig) {
+                                    cell.classList.remove('__xnopt-ad');
+                                    cell.__xnoptAdSeen = 0;
+                                    cell.__xnoptAdSig = '';
+                                }
+                            }
+                            if (pixel) {
+                                if (!primary) {
                                     cell.__xnoptAdSeen = now;
-                                    cell.classList.add('__xnopt-ad');
+                                    if (!cell.classList.contains('__xnopt-ad')) {
+                                        cell.__xnoptAdSig = cellSig(cell);
+                                        cell.classList.add('__xnopt-ad');
+                                    }
                                 }
                             } else if (cell.classList.contains('__xnopt-ad') && now - (cell.__xnoptAdSeen || 0) > AD_TTL) {
                                 cell.classList.remove('__xnopt-ad');
                                 cell.__xnoptAdSeen = 0;
+                                cell.__xnoptAdSig = '';
                             }
                         }
                     } catch (e) { error(e); }
@@ -204,7 +230,7 @@
 
         if (OPT.metrics) {
             // Safety guard: a GraphQL operation is never blocked (the whole timeline depends on it).
-            // Metric endpoints only: X's own API paths, never a CDN file or a page URL.
+            // Metric endpoints only: X's own API paths (/i/api/ and /1.1/jot/), never a CDN file or a page URL.
             const METRIC_RE = /(?:^|[\/_.-])(client_event|scribe|ad_event|impression|engagement|metrics)(?:[\/_.-]|$)/i;
             const isMetricUrl = function (input) {
                 let u = '';
@@ -214,7 +240,8 @@
                 try { parsed = new URL(u, location.href); } catch (e) { return false; }
                 if (!/(^|\.)(x|twitter)\.com$/i.test(parsed.hostname)) return false;
                 if (parsed.pathname.indexOf('/i/api/graphql/') !== -1) return false;
-                if (parsed.pathname.indexOf('/i/api/') !== 0) return false;
+                // api.x.com serves jot events under /1.1/jot/, x.com under /i/api/.
+                if (parsed.pathname.indexOf('/i/api/') !== 0 && parsed.pathname.indexOf('/1.1/jot/') !== 0) return false;
                 return METRIC_RE.test(parsed.pathname);
             };
 
@@ -236,6 +263,15 @@
                 const origOpen = XHR.prototype.open;
                 const origSend = XHR.prototype.send;
                 XHR.prototype.open = function (method, url) {
+                    // Drop the own properties left by a blocked call: an instance reused
+                    // for a real request must not keep a frozen readyState/status/body.
+                    try { delete this.__xnopt_metric; } catch (e) {}
+                    try {
+                        delete this.readyState;
+                        delete this.status;
+                        delete this.responseText;
+                        delete this.response;
+                    } catch (e) {}
                     try { this.__xnopt_metric = isMetricUrl(String(url || '')); } catch (e) { this.__xnopt_metric = false; }
                     return origOpen.apply(this, arguments);
                 };
@@ -246,7 +282,19 @@
                         try {
                             Object.defineProperty(this, 'readyState', { value: 4, configurable: true });
                             Object.defineProperty(this, 'status', { value: 204, configurable: true });
+                            Object.defineProperty(this, 'responseText', { value: '', configurable: true });
+                            Object.defineProperty(this, 'response', { value: '', configurable: true });
                         } catch (e) {}
+                        // Release a caller waiting on the usual events, as a real
+                        // request would, but outside send().
+                        const xhr = this;
+                        setTimeout(function () {
+                            try {
+                                xhr.dispatchEvent(new Event('readystatechange'));
+                                xhr.dispatchEvent(new ProgressEvent('load'));
+                                xhr.dispatchEvent(new ProgressEvent('loadend'));
+                            } catch (e) {}
+                        }, 0);
                         return;
                     }
                     return origSend.apply(this, arguments);
@@ -299,7 +347,8 @@
                     if (count >= MAX) return false;
                     // 1. Stable test id, independent of the UI language.
                     const byId = document.querySelector(MORELINK);
-                    if (byId && !clicked.has(byId)) {
+                    // A "Show more" nested in a link or in the sidebar is not a button.
+                    if (byId && !clicked.has(byId) && !byId.closest('a') && !byId.closest('aside')) {
                         clicked.add(byId);
                         try { byId.click(); } catch (e) { error(e); }
                         count++;
@@ -396,6 +445,10 @@
                     for (let i = 0; i < btns.length; i++) {
                         const btn = btns[i];
                         if (clicked.has(btn)) continue;
+                        // "Show replies" and "Show probable spam" sit in a cellInnerDiv
+                        // outside any <article>: skip the buttons of the posts themselves
+                        // so the fiber walk below only runs on expansion candidates.
+                        if (btn.closest('article')) continue;
                         // The feed uses an <a> with the same wording to open the
                         // conversation; clicking it would navigate away.
                         if (btn.closest('a') || btn.closest('aside')) continue;
@@ -600,6 +653,15 @@
                         .then(function (r) { return r.ok ? r.text() : ''; })
                         .then(function (html) {
                             if (!html) return;
+                            // Only a t.co anchor still present in the page and still
+                            // unresolved can be completed from this payload.
+                            const pending = new Set();
+                            const anchors = document.querySelectorAll('a[href^="https://t.co/"], a[href^="http://t.co/"]');
+                            for (let i = 0; i < anchors.length; i++) {
+                                const href = anchors[i].getAttribute('href') || '';
+                                if (href && !urlCache.has(href) && !urlCache.has(bare(href))) pending.add(bare(href));
+                            }
+                            if (!pending.size) return;
                             // The payload is JSON escaped several times inside a script:
                             // unescape repeatedly until stable, then pair the fields.
                             let t = html;
@@ -609,13 +671,42 @@
                                 t = n;
                             }
                             const add = function (u, ex) {
-                                if (!urlCache.has(u) && /^https?:\/\//.test(ex) && !/^https?:\/\/t\.co\//.test(ex)) urlCache.set(u, ex);
+                                const short = bare(u);
+                                if (!pending.has(short) || urlCache.has(short)) return;
+                                if (!/^https?:\/\//.test(ex) || /^https?:\/\/t\.co\//.test(ex)) return;
+                                urlCache.set(short, ex);
+                                pending.delete(short);
                             };
-                            const re1 = /"expanded_url":"(https?:\/\/[^"]+)"[^{}]{0,160}?"url":"(https?:\/\/t\.co\/[A-Za-z0-9]+)"/g;
-                            const re2 = /"url":"(https?:\/\/t\.co\/[A-Za-z0-9]+)"[^{}]{0,160}?"expanded_url":"(https?:\/\/[^"]+)"/g;
-                            let m;
-                            while ((m = re1.exec(t))) add(m[2], m[1]);
-                            while ((m = re2.exec(t))) add(m[1], m[2]);
+                            // Pairs are read from the entity arrays only (urls_entities,
+                            // entities.urls): scanning the whole page text would let the
+                            // text of a post forge an expanded_url/t.co pair. Inside those
+                            // arrays X keeps its own order: expanded_url, indices, url.
+                            const ENTITY = /(?:"?urls_entities"?|"?entities"?\s*:\s*\{\s*"?urls"?)\s*:\s*\[/g;
+                            const PAIR = /"expanded_url"\s*:\s*"(https?:\/\/[^"]+)"\s*,\s*"indices"\s*:\s*\[\s*\d+\s*,\s*\d+\s*\]\s*,\s*"url"\s*:\s*"(https?:\/\/t\.co\/[A-Za-z0-9]+)"/g;
+                            let block;
+                            while ((block = ENTITY.exec(t))) {
+                                // Walk to the matching end of the array; quotes skipped.
+                                const from = block.index + block[0].length;
+                                const limit = Math.min(t.length, from + 40000);
+                                let i = from;
+                                let depth = 1;
+                                let quote = false;
+                                for (; i < limit && depth > 0; i++) {
+                                    const ch = t.charAt(i);
+                                    if (quote) {
+                                        if (ch === '\\') { i++; continue; }
+                                        if (ch === '"') quote = false;
+                                        continue;
+                                    }
+                                    if (ch === '"') { quote = true; continue; }
+                                    if (ch === '{' || ch === '[') depth++;
+                                    else if (ch === '}' || ch === ']') depth--;
+                                }
+                                const stop = depth > 0 ? limit : i;
+                                PAIR.lastIndex = from;
+                                let m;
+                                while ((m = PAIR.exec(t)) && m.index < stop) add(m[2], m[1]);
+                            }
                             if (DEBUG) console.log('[xnopt] payload pairs: ' + urlCache.size);
                             scan();
                         })

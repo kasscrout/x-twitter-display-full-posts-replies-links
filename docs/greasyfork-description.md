@@ -3,13 +3,13 @@
 - **Show full posts**: Auto "Show more" on the timeline: no more truncated tweets.
 - **Show more replies**: Auto "Show more replies" and "Show probable spam".
 - **Display real links**: No more redirects to t.co, real links are displayed in full.
-- **Hide promoted tweets**: Auto-hide "Ad" posts.
-- **Block Metrics**: Stops the tracking about your views, impressions and engagement.
-- **Debug mode**: Logs the play-by-play in the F12 browser Console.
+- **Hide promoted tweets**: Promoted posts hidden in feeds and conversations.
+- **Block Metrics**: Blocks X's metric requests (client events, impressions, engagement) sent through fetch, XHR and sendBeacon.
+- **Debug mode**: Shows the script in action in real time in the F12 browser console.
 
 Each feature has its own Violentmonkey menu entry.
 
-No request from the script, no private API, no data collection.
+No private API, no third-party server, no data collection. When a t.co link is still unresolved after the React data is read, the script re-reads the current page from the same origin, with your session.
 
 ![Before: a cut post and an opaque t.co. After: the full post and its real destination.](https://raw.githubusercontent.com/kasscrout/x-twitter-display-full-posts-replies-links/main/docs/script-demo.jpg)
 

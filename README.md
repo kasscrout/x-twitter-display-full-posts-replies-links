@@ -1,4 +1,4 @@
-# X / Twitter - Automatically display full posts, all replies, complete links (no t.co redirects), and hide promoted tweets
+# X / Twitter - Automatically display full posts, more replies, complete links (no t.co redirects), and hide promoted tweets
 
 **Automatically expands tweets and replies while blocking promoted messages for comfortable reading.**
 
@@ -7,13 +7,13 @@
 - **Show full posts**: Auto "Show more" on the timeline: no more truncated tweets.
 - **Show more replies**: Auto "Show more replies" and "Show probable spam".
 - **Display real links**: No more redirects to t.co, real links are displayed in full.
-- **Hide promoted tweets**: Auto-hide "Ad" posts.
-- **Block Metrics**: Stops the tracking about your views, impressions and engagement.
-- **Debug mode**: Logs the play-by-play in the F12 browser Console.
+- **Hide promoted tweets**: Promoted posts hidden in feeds and conversations.
+- **Block Metrics**: Blocks X's metric requests (client events, impressions, engagement) sent through fetch, XHR and sendBeacon.
+- **Debug mode**: Shows the script in action in real time in the F12 browser console.
 
 Each feature has its own Violentmonkey menu entry.
 
-No request from the script, no private API, no data collection.
+No private API, no third-party server, no data collection. When a t.co link is still unresolved after the React data is read, the script re-reads the current page from the same origin, with your session.
 
 ![Before/after: a truncated t.co link replaced by its real destination](https://github.com/user-attachments/assets/2dc2648e-8dea-4bb9-bbcc-5fecf2dd0c8e)
 
@@ -21,7 +21,7 @@ No request from the script, no private API, no data collection.
 
 ## Install
 
-- Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-auto-show-full-posts-all-replies-full-links-and-hide-promoted-tweets).
+- Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-auto-show-full-posts-more-replies-full-links-and-hide-promoted-tweets).
 - Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `x-twitter-display-full-posts-replies-links.user.js`.
 
 ## Compatibility
@@ -34,6 +34,7 @@ Tested with [Violentmonkey](https://violentmonkey.github.io/) 2.50 on Chromium b
 |---|---|
 | `x-twitter-display-full-posts-replies-links.user.js` | The script; source of truth |
 | `x-twitter-display-full-posts-replies-links.description.md` | Listing text for the Greasy Fork page |
+| `docs/greasyfork-description.md` | Long description synced as the Greasy Fork additional info |
 | `LICENSE` | MIT license |
 | `THIRD-PARTY-NOTICES.md` | MIT notices for the adapted parts |
 | `docs/script-demo.jpg` | Source of the demo image (the README embeds GitHub's hosted copy) |
